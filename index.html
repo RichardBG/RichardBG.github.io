@@ -35,6 +35,10 @@ textarea{width:100%;box-sizing:border-box;min-height:300px}
 .linea{line-height:1.25;min-height:1.25em}
 .ac{line-height:1;min-height:1em}
 .acordes{line-height:1;min-height:0;margin-top:6px;margin-bottom:-1px}
+.toque{cursor:pointer;min-width:.6em}
+.activo{background:var(--ac);color:var(--c);border-radius:4px}
+.panel{position:sticky;bottom:0;background:var(--c);border-top:2px solid var(--ac);padding:8px 0;max-height:55vh;overflow:auto}
+details.sec{overflow:visible}
 </style>
 </head>
 <body>
@@ -88,8 +92,10 @@ function pintar(caja,s){
   barra.append(icono('♪ ▼','Bajar tono',()=>cambiar(-1)),icono('♪ ▲','Subir tono',()=>cambiar(1)),
     icono('↺ '+(n>0?'+':'')+n,'Volver al tono original',()=>cambiar(-n)),icono('✎','Editar acordes',()=>editar(caja,s)));
   caja.append(barra);
-  caja.classList.toggle('mono',letra(s).split('\n').some(lineaDeAcordes));
-  for(const linea of letra(s).split('\n')){
+  caja.classList.toggle('mono',letra(s).split('\n').some(x=>lineaDeAcordes(x.replace(/\[([^\]\s]+)\]/g,' $1 '))));
+  for(const cruda of letra(s).split('\n')){
+    const sinCorchetes=cruda.replace(/\[([^\]\s]+)\]/g,' $1 ').trim();
+    const linea=cruda.includes('[')&&lineaDeAcordes(sinCorchetes)?sinCorchetes:cruda;
     const l=nodo('div','linea');
     if(lineaDeAcordes(linea)){l.classList.add('acordes');l.textContent=transponerLinea(linea,n);caja.append(l);continue}
     const conAc=(linea.match(/\[[^\]]+\]/g)||[]).some(x=>ACORDE.test(x.slice(1,-1)));
@@ -108,18 +114,63 @@ function pintar(caja,s){
   }
 }
 function seg(ac,texto){const e=nodo('span','seg');e.append(nodo('span','ac',ac),nodo('span','',texto));return e}
-function teclas(t){
-  const barra=nodo('div','barra');
-  for(const a of ['C','D','E','F','G','A','B','Am','Bm','Dm','Em','F#m'])
-    barra.append(boton(a,()=>{t.setRangeText('['+a+']',t.selectionStart,t.selectionEnd,'end');t.focus()}));
-  return barra;
-}
 function editar(caja,s){
-  caja.textContent='';
-  const t=nodo('textarea');t.value=letra(s);
-  caja.append(nodo('p','','Toque la letra donde va el acorde y luego pulse el botón. También puede escribir los acordes en una línea aparte, sin corchetes.'),teclas(t),t,
-    boton('Guardar',()=>{edit[s.id]=t.value;guardar('corario-edit',edit);pintar(caja,s)}),
-    boton('Cancelar',()=>pintar(caja,s)));
+  let texto=letra(s), nota='C', punto=null;
+  const vista=nodo('div','editor'), panel=nodo('div','panel'), area=nodo('textarea');
+  area.hidden=true; panel.hidden=true;
+  const notas=nodo('div','barra'), tipos=nodo('div','barra'), otro=nodo('input');
+  otro.placeholder='Otro, ej: G/B'; otro.size=12;
+  const poner=a=>{
+    if(!punto)return;
+    const lineas=texto.split('\n'), l=lineas[punto.i];
+    lineas[punto.i]=l.slice(0,punto.desde)+(a?'['+a+']':'')+l.slice(punto.hasta);
+    texto=lineas.join('\n');punto=null;panel.hidden=true;dibujar();
+  };
+  const tipo=()=>{
+    tipos.textContent='';
+    for(const x of ['','m','7','m7','maj7','sus4','sus2','6','9','add9','dim','aug'])
+      tipos.append(boton(nota+x,()=>poner(nota+x)));
+  };
+  for(const x of ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'])
+    notas.append(boton(x,()=>{nota=x;tipo()}));
+  tipo();
+  panel.append(nodo('div','','1. Nota'),notas,nodo('div','','2. Acorde'),tipos,otro,
+    boton('Poner',()=>{const v=otro.value.trim();if(ACORDE.test(v)){otro.value='';poner(v)}else alert('Ese acorde no se reconoce.')}),
+    boton('Quitar',()=>poner('')),boton('Cerrar',()=>{panel.hidden=true;punto=null;dibujar()}));
+  function dibujar(){
+    vista.textContent='';
+    texto.split('\n').forEach((l,i)=>{
+      const fila=nodo('div','linea');
+      if(lineaDeAcordes(l)){fila.classList.add('acordes');fila.textContent=l;vista.append(fila);return}
+      let previo=null;
+      const celda=(car,desde,hasta,ac)=>{
+        const c=nodo('span','seg toque');c.append(nodo('span','ac',ac),nodo('span','',car));
+        if(punto&&punto.i===i&&punto.desde===desde)c.classList.add('activo');
+        c.onclick=()=>{punto={i,desde,hasta};panel.hidden=false;dibujar()};
+        fila.append(c);
+      };
+      for(const m of l.matchAll(/\[([^\]\s]+)\]|./gsu)){
+        if(m[1]){if(previo)celda(' ',previo.index,previo.index+previo[0].length,previo[1]);previo=m;continue}
+        celda(m[0],previo?previo.index:m.index,previo?previo.index+previo[0].length:m.index,previo?previo[1]:'');
+        previo=null;
+      }
+      if(previo)celda(' ',previo.index,previo.index+previo[0].length,previo[1]);
+      vista.append(fila);
+    });
+  }
+  const modo=boton('Escribir a mano',()=>{
+    if(area.hidden){area.value=texto;modo.textContent='Volver a tocar la letra'}
+    else{texto=area.value;modo.textContent='Escribir a mano';dibujar()}
+    area.hidden=!area.hidden;vista.hidden=!vista.hidden;panel.hidden=true;punto=null;
+  });
+  const acciones=nodo('div','barra');
+  acciones.append(boton('Guardar',()=>{
+    if(!area.hidden)texto=area.value;
+    edit[s.id]=texto;guardar('corario-edit',edit);delete tono[s.id];guardar('corario-tono',tono);pintar(caja,s);
+  }),boton('Cancelar',()=>pintar(caja,s)),modo);
+  caja.textContent='';caja.classList.add('mono');
+  dibujar();
+  caja.append(nodo('p','','Toque la letra donde va el acorde.'),acciones,vista,area,panel);
 }
 function cancion(s,conSeleccion){
   const d=nodo('div','song'+(sel[s.id]!=null?' marcada':'')), h=nodo('div','head'), cuerpo=nodo('div');
