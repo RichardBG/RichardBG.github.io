@@ -32,6 +32,9 @@ summary{padding:14px 16px;cursor:pointer;font-weight:700;color:var(--ac)}
 .acordes{color:var(--n);font-weight:700}
 .mono .linea{font-family:ui-monospace,Consolas,monospace;font-size:.92rem}
 textarea{width:100%;box-sizing:border-box;min-height:300px}
+.linea{line-height:1.25;min-height:1.25em}
+.ac{line-height:1;min-height:1em}
+.acordes{line-height:1;min-height:0;margin-top:6px;margin-bottom:-1px}
 </style>
 </head>
 <body>
@@ -105,10 +108,16 @@ function pintar(caja,s){
   }
 }
 function seg(ac,texto){const e=nodo('span','seg');e.append(nodo('span','ac',ac),nodo('span','',texto));return e}
+function teclas(t){
+  const barra=nodo('div','barra');
+  for(const a of ['C','D','E','F','G','A','B','Am','Bm','Dm','Em','F#m'])
+    barra.append(boton(a,()=>{t.setRangeText('['+a+']',t.selectionStart,t.selectionEnd,'end');t.focus()}));
+  return barra;
+}
 function editar(caja,s){
   caja.textContent='';
   const t=nodo('textarea');t.value=letra(s);
-  caja.append(nodo('p','','Escriba el acorde entre corchetes antes de la sílaba, en el tono original. Ejemplo: [G]Hoy can[D]tamos'),t,
+  caja.append(nodo('p','','Toque la letra donde va el acorde y luego pulse el botón. También puede escribir los acordes en una línea aparte, sin corchetes.'),teclas(t),t,
     boton('Guardar',()=>{edit[s.id]=t.value;guardar('corario-edit',edit);pintar(caja,s)}),
     boton('Cancelar',()=>pintar(caja,s)));
 }
