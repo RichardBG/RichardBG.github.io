@@ -5,23 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corario</title>
 <style>
-:root{--f:#f3f5f6;--c:#fff;--t:#1d2b38;--a:#2c3e50;--ac:#0b7a66}
-@media(prefers-color-scheme:dark){:root{--f:#14191f;--c:#1e252d;--t:#e8edf1;--a:#32475c;--ac:#4fd6bc;color-scheme:dark}}
-body{font-family:system-ui,Arial,sans-serif;background:var(--f);color:var(--t);max-width:760px;margin:auto;padding:16px}
-input,select,button,textarea{font:inherit}
-button{padding:6px 12px;cursor:pointer}
-#buscar{width:100%;box-sizing:border-box;padding:12px}
+:root{--f:#f6f7fb;--c:#fff;--t:#1f2433;--s:#e6e8f0;--ac:#4f46e5;--n:#d9480f}
+@media(prefers-color-scheme:dark){:root{--f:#12141c;--c:#1b1e29;--t:#e9ebf3;--s:#2c3040;--ac:#a5a0ff;--n:#ffb454;color-scheme:dark}}
+body{font-family:system-ui,sans-serif;background:var(--f);color:var(--t);max-width:720px;margin:auto;padding:20px 14px;line-height:1.45}
+h1{margin:0 0 14px;font-size:1.9rem;letter-spacing:-.02em}
+input,select,button,textarea{font:inherit;color:inherit}
+input[type=checkbox]{accent-color:var(--ac);width:18px;height:18px;flex:none}
+select,textarea,#buscar{background:var(--c);border:1px solid var(--s);border-radius:10px;padding:6px 8px}
+select:disabled{visibility:hidden}
+button{background:var(--c);border:1px solid var(--s);border-radius:999px;padding:5px 14px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--ac)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+#buscar{width:100%;box-sizing:border-box;padding:12px 16px}
 .barra{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-details.sec{background:var(--c);margin:10px 0}
-summary{background:var(--a);color:#fff;padding:12px;cursor:pointer}
-.song{padding:8px 12px;border-bottom:1px solid #8884}
-.head{display:flex;gap:8px;align-items:center}
-.titulo{flex:1;text-align:left;background:none;border:0;color:inherit;font-weight:700}
+details.sec{background:var(--c);border:1px solid var(--s);border-radius:14px;margin:14px 0;overflow:hidden}
+summary{padding:14px 16px;cursor:pointer;font-weight:700;color:var(--ac)}
+.song{padding:6px 14px;border-top:1px solid var(--s)}
+.head{display:flex;gap:10px;align-items:center}
+.titulo{flex:1;text-align:left;background:none;border:0;border-radius:8px;padding:6px 2px;font-weight:600}
 .marcada .titulo{color:var(--ac)}
 .linea{min-height:1.5em;white-space:pre-wrap}
 .palabra{display:inline-block;white-space:pre}
 .seg{display:inline-block;vertical-align:bottom}
-.ac{display:block;color:var(--ac);font-weight:700;min-height:1.3em;padding-right:4px}
+.ac{display:block;color:var(--n);font-weight:700;min-height:1.3em;padding-right:4px}
 .sin .ac{display:none}
 textarea{width:100%;box-sizing:border-box;min-height:300px}
 </style>
@@ -30,8 +36,8 @@ textarea{width:100%;box-sizing:border-box;min-height:300px}
 <h1>Corario</h1>
 <input id="buscar" type="search" placeholder="Buscar canción...">
 <div class="barra">
-  <button id="ver">Ocultar acordes</button>
-  <button id="exportar">Descargar canciones.js</button>
+  <button id="ver" title="Mostrar u ocultar acordes">♫ Ocultar</button>
+  <button id="exportar" title="Descargar canciones.js">⤓ Guardar archivo</button>
 </div>
 <div id="secciones"></div>
 <details class="sec" open><summary>Lista</summary><div id="lista"></div></details>
@@ -55,8 +61,9 @@ function pintar(caja,s){
   caja.textContent='';
   const n=tono[s.id]||0, barra=nodo('div','barra');
   const cambiar=d=>{tono[s.id]=(n+d)%12;guardar('corario-tono',tono);pintar(caja,s)};
-  barra.append(boton('Bajar tono',()=>cambiar(-1)),boton('Subir tono',()=>cambiar(1)),
-    boton('Original ('+(n>0?'+':'')+n+')',()=>cambiar(-n)),boton('Editar acordes',()=>editar(caja,s)));
+  const icono=(txt,nombre,fn)=>{const x=boton(txt,fn);x.title=nombre;x.setAttribute('aria-label',nombre);return x};
+  barra.append(icono('♪ ▼','Bajar tono',()=>cambiar(-1)),icono('♪ ▲','Subir tono',()=>cambiar(1)),
+    icono('↺ '+(n>0?'+':'')+n,'Volver al tono original',()=>cambiar(-n)),icono('✎','Editar acordes',()=>editar(caja,s)));
   caja.append(barra);
   for(const linea of letra(s).split('\n')){
     const l=nodo('div','linea');
@@ -113,7 +120,7 @@ $('lista').append(...filas.map(f=>f.el));
 secciones();
 $('buscar').oninput=e=>{const q=limpio(e.target.value.trim());let hay=false;
   for(const f of filas){f.el.hidden=!f.t.includes(q);hay=hay||!f.el.hidden}$('nada').hidden=hay};
-$('ver').onclick=()=>{const sin=document.body.classList.toggle('sin');$('ver').textContent=sin?'Mostrar acordes':'Ocultar acordes'};
+$('ver').onclick=()=>{const sin=document.body.classList.toggle('sin');$('ver').textContent=sin?'♫ Mostrar':'♫ Ocultar'};
 $('exportar').onclick=()=>{
   const datos=CANCIONES.map(s=>({...s,letra:letra(s)}));
   const a=nodo('a');a.href=URL.createObjectURL(new Blob(['const CANCIONES = '+JSON.stringify(datos,null,1)+';\n'],{type:'text/javascript'}));
