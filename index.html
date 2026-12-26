@@ -12,7 +12,7 @@ h1{margin:0 0 14px;font-size:1.9rem;letter-spacing:-.02em}
 input,select,button,textarea{font:inherit;color:inherit}
 input[type=checkbox]{accent-color:var(--ac);width:18px;height:18px;flex:none}
 select,textarea,#buscar{background:var(--c);border:1px solid var(--s);border-radius:10px;padding:6px 8px}
-select:disabled{visibility:hidden}
+select:disabled{display:none}
 button{background:var(--c);border:1px solid var(--s);border-radius:999px;padding:5px 14px;min-height:36px;cursor:pointer}
 button:hover{border-color:var(--ac)}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
@@ -28,7 +28,9 @@ summary{padding:14px 16px;cursor:pointer;font-weight:700;color:var(--ac)}
 .palabra{display:inline-block;white-space:pre}
 .seg{display:inline-block;vertical-align:bottom}
 .ac{display:block;color:var(--n);font-weight:700;min-height:1.3em;padding-right:4px}
-.sin .ac{display:none}
+.sin .ac,.sin .acordes{display:none}
+.acordes{color:var(--n);font-weight:700}
+.mono .linea{font-family:ui-monospace,Consolas,monospace;font-size:.92rem}
 textarea{width:100%;box-sizing:border-box;min-height:300px}
 </style>
 </head>
@@ -50,8 +52,26 @@ const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){ale
 const edit=leer('corario-edit'), tono=leer('corario-tono'), sel=leer('corario-sel');
 const N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const B={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'};
-const ACORDE=/^[A-G](#|b)?(m|maj|min|dim|aug|sus|add|\d|\+|-|#|b|\(|\))*(\/[A-G](#|b)?)?$/;
-const subir=(a,n)=>a.replace(/[A-G](#|b)?/g,x=>{const i=N.indexOf(B[x]||x);return i<0?x:N[(i+n+12)%12]});
+const ACORDE=/^(Do|Re|Mi|Fa|Sol|La|Si|DO|RE|MI|FA|SOL|LA|SI|[A-G])(#|b|♯|♭)?(m|M|maj|min|dim|aug|sus|add|\d|\+|-|°|#|b|\(|\))*(\/(Do|Re|Mi|Fa|Sol|La|Si|DO|RE|MI|FA|SOL|LA|SI|[A-G])(#|b|♯|♭)?)?$/;
+const L=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+const BASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11,DO:0,RE:2,MI:4,FA:5,SOL:7,LA:9,SI:11};
+const subir=(a,n)=>n?a.replace(/(^|\/)(Do|Re|Mi|Fa|Sol|La|Si|DO|RE|MI|FA|SOL|LA|SI|[A-G])(#|b|♯|♭)?/g,(x,p,r,alt)=>{
+  const i=BASE[r.toUpperCase()]+(alt?(alt==='#'||alt==='♯'?1:-1):0);
+  return p+(r.length>1?L:N)[(i+n+24)%12]}):a;
+const SIGNO=/^([|\-–.()\/]+|x\d+|\d+x)$/i;
+function lineaDeAcordes(linea){
+  const t=linea.trim().split(/\s+/).filter(x=>!SIGNO.test(x));
+  if(!t.length||!t.every(x=>ACORDE.test(x)))return false;
+  return !(t.length>1&&/^(La|Si|Mi)$/.test(t[0])&&t.every(x=>x===t[0]));
+}
+function transponerLinea(linea,n){
+  let debe=0;
+  return linea.split(/(\s+)/).map(x=>{
+    if(!x.trim()){const quitar=Math.max(0,Math.min(debe,x.length-1));debe-=quitar;return x.slice(quitar)+(debe<0?' '.repeat(-debe,debe=0):'')}
+    if(!ACORDE.test(x))return x;
+    const y=subir(x,n);debe+=y.length-x.length;return y;
+  }).join('');
+}
 const letra=s=>edit[s.id]??s.letra;
 const limpio=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function nodo(tag,clase,texto){const e=document.createElement(tag);if(clase)e.className=clase;if(texto!=null)e.textContent=texto;return e}
@@ -65,8 +85,10 @@ function pintar(caja,s){
   barra.append(icono('♪ ▼','Bajar tono',()=>cambiar(-1)),icono('♪ ▲','Subir tono',()=>cambiar(1)),
     icono('↺ '+(n>0?'+':'')+n,'Volver al tono original',()=>cambiar(-n)),icono('✎','Editar acordes',()=>editar(caja,s)));
   caja.append(barra);
+  caja.classList.toggle('mono',letra(s).split('\n').some(lineaDeAcordes));
   for(const linea of letra(s).split('\n')){
     const l=nodo('div','linea');
+    if(lineaDeAcordes(linea)){l.classList.add('acordes');l.textContent=transponerLinea(linea,n);caja.append(l);continue}
     const conAc=(linea.match(/\[[^\]]+\]/g)||[]).some(x=>ACORDE.test(x.slice(1,-1)));
     if(!conAc) l.textContent=linea;
     else for(const pal of linea.match(/\S+\s*|\s+/g)){
