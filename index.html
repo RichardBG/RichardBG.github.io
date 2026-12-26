@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corario</title>
+<style>
+:root{--f:#f3f5f6;--c:#fff;--t:#1d2b38;--a:#2c3e50;--ac:#0b7a66}
+@media(prefers-color-scheme:dark){:root{--f:#14191f;--c:#1e252d;--t:#e8edf1;--a:#32475c;--ac:#4fd6bc;color-scheme:dark}}
+body{font-family:system-ui,Arial,sans-serif;background:var(--f);color:var(--t);max-width:760px;margin:auto;padding:16px}
+input,select,button,textarea{font:inherit}
+button{padding:6px 12px;cursor:pointer}
+#buscar{width:100%;box-sizing:border-box;padding:12px}
+.barra{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+details.sec{background:var(--c);margin:10px 0}
+summary{background:var(--a);color:#fff;padding:12px;cursor:pointer}
+.song{padding:8px 12px;border-bottom:1px solid #8884}
+.head{display:flex;gap:8px;align-items:center}
+.titulo{flex:1;text-align:left;background:none;border:0;color:inherit;font-weight:700}
+.marcada .titulo{color:var(--ac)}
+.linea{min-height:1.5em;white-space:pre-wrap}
+.palabra{display:inline-block;white-space:pre}
+.seg{display:inline-block;vertical-align:bottom}
+.ac{display:block;color:var(--ac);font-weight:700;min-height:1.3em;padding-right:4px}
+.sin .ac{display:none}
+textarea{width:100%;box-sizing:border-box;min-height:300px}
+</style>
+</head>
+<body>
+<h1>Corario</h1>
+<input id="buscar" type="search" placeholder="Buscar canción...">
+<div class="barra">
+  <button id="ver">Ocultar acordes</button>
+  <button id="exportar">Descargar canciones.js</button>
+</div>
+<div id="secciones"></div>
+<details class="sec" open><summary>Lista</summary><div id="lista"></div></details>
+<p id="nada" hidden>No se encontró. Pruebe con otra palabra.</p>
+<script src="canciones.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const leer=(k)=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return {}}};
+const guardar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('No se pudo guardar en este navegador.')}};
+const edit=leer('corario-edit'), tono=leer('corario-tono'), sel=leer('corario-sel');
+const N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const B={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#'};
+const ACORDE=/^[A-G](#|b)?(m|maj|min|dim|aug|sus|add|\d|\+|-|#|b|\(|\))*(\/[A-G](#|b)?)?$/;
+const subir=(a,n)=>a.replace(/[A-G](#|b)?/g,x=>{const i=N.indexOf(B[x]||x);return i<0?x:N[(i+n+12)%12]});
+const letra=s=>edit[s.id]??s.letra;
+const limpio=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function nodo(tag,clase,texto){const e=document.createElement(tag);if(clase)e.className=clase;if(texto!=null)e.textContent=texto;return e}
+function boton(texto,fn){const b=nodo('button','',texto);b.type='button';b.onclick=fn;return b}
+
+function pintar(caja,s){
+  caja.textContent='';
+  const n=tono[s.id]||0, barra=nodo('div','barra');
+  const cambiar=d=>{tono[s.id]=(n+d)%12;guardar('corario-tono',tono);pintar(caja,s)};
+  barra.append(boton('Bajar tono',()=>cambiar(-1)),boton('Subir tono',()=>cambiar(1)),
+    boton('Original ('+(n>0?'+':'')+n+')',()=>cambiar(-n)),boton('Editar acordes',()=>editar(caja,s)));
+  caja.append(barra);
+  for(const linea of letra(s).split('\n')){
+    const l=nodo('div','linea');
+    const conAc=(linea.match(/\[[^\]]+\]/g)||[]).some(x=>ACORDE.test(x.slice(1,-1)));
+    if(!conAc) l.textContent=linea;
+    else for(const pal of linea.match(/\S+\s*|\s+/g)){
+      const p=nodo('span','palabra');let ac='';
+      for(const parte of pal.split(/(\[[^\]\s]+\])/)){
+        const m=parte.match(/^\[(.+)\]$/);
+        if(m&&ACORDE.test(m[1])){if(ac)p.append(seg(ac,' '));ac=subir(m[1],n)}
+        else if(parte){p.append(seg(ac,parte));ac=''}
+      }
+      if(ac)p.append(seg(ac,' '));
+      l.append(p);
+    }
+    caja.append(l);
+  }
+}
+function seg(ac,texto){const e=nodo('span','seg');e.append(nodo('span','ac',ac),nodo('span','',texto));return e}
+function editar(caja,s){
+  caja.textContent='';
+  const t=nodo('textarea');t.value=letra(s);
+  caja.append(nodo('p','','Escriba el acorde entre corchetes antes de la sílaba, en el tono original. Ejemplo: [G]Hoy can[D]tamos'),t,
+    boton('Guardar',()=>{edit[s.id]=t.value;guardar('corario-edit',edit);pintar(caja,s)}),
+    boton('Cancelar',()=>pintar(caja,s)));
+}
+function cancion(s,conSeleccion){
+  const d=nodo('div','song'+(sel[s.id]!=null?' marcada':'')), h=nodo('div','head'), cuerpo=nodo('div');
+  cuerpo.hidden=true;
+  const titulo=boton(s.titulo,()=>{cuerpo.hidden=!cuerpo.hidden;if(!cuerpo.hidden)pintar(cuerpo,s)});
+  titulo.className='titulo';
+  if(conSeleccion){
+    const c=nodo('input');c.type='checkbox';c.checked=sel[s.id]!=null;c.setAttribute('aria-label','Seleccionar '+s.titulo);
+    const m=nodo('select');m.disabled=!c.checked;
+    m.add(new Option('Asignar sección','0'));for(let i=1;i<=5;i++)m.add(new Option('Sección '+i,i));
+    m.value=sel[s.id]||0;
+    const cambio=()=>{if(c.checked)sel[s.id]=+m.value;else{delete sel[s.id];m.value=0}
+      m.disabled=!c.checked;d.classList.toggle('marcada',c.checked);guardar('corario-sel',sel);secciones()};
+    c.onchange=m.onchange=cambio;
+    h.append(c,titulo,m);
+  } else h.append(titulo);
+  d.append(h,cuerpo);return d;
+}
+function secciones(){
+  $('secciones').textContent='';
+  for(let i=1;i<=5;i++){
+    const cs=CANCIONES.filter(s=>sel[s.id]===i);if(!cs.length)continue;
+    const d=nodo('details','sec');d.open=true;d.append(nodo('summary','','Sección '+i),...cs.map(s=>cancion(s,false)));
+    $('secciones').append(d);
+  }
+}
+const filas=CANCIONES.map(s=>({s,el:cancion(s,true),t:limpio(s.titulo)}));
+$('lista').append(...filas.map(f=>f.el));
+secciones();
+$('buscar').oninput=e=>{const q=limpio(e.target.value.trim());let hay=false;
+  for(const f of filas){f.el.hidden=!f.t.includes(q);hay=hay||!f.el.hidden}$('nada').hidden=hay};
+$('ver').onclick=()=>{const sin=document.body.classList.toggle('sin');$('ver').textContent=sin?'Mostrar acordes':'Ocultar acordes'};
+$('exportar').onclick=()=>{
+  const datos=CANCIONES.map(s=>({...s,letra:letra(s)}));
+  const a=nodo('a');a.href=URL.createObjectURL(new Blob(['const CANCIONES = '+JSON.stringify(datos,null,1)+';\n'],{type:'text/javascript'}));
+  a.download='canciones.js';a.click();
+};
+</script>
+</body>
+</html>
