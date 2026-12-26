@@ -39,18 +39,38 @@ textarea{width:100%;box-sizing:border-box;min-height:300px}
 .activo{background:var(--ac);color:var(--c);border-radius:4px}
 .panel{position:sticky;bottom:0;background:var(--c);border-top:2px solid var(--ac);padding:8px 0;max-height:55vh;overflow:auto}
 details.sec{overflow:visible}
+[hidden]{display:none!important}
+button.on{background:var(--ac);color:var(--c)}
+button:disabled{opacity:.35}
+.mono .linea{font-size:.95em}
+#visor{position:fixed;inset:0;z-index:5;overflow:auto;background:var(--f);padding:0 16px}
+.top,.pie{position:sticky;background:var(--f);display:flex;gap:8px;padding:10px 0;z-index:2}
+.top{top:0}.pie{bottom:0;justify-content:space-between}
+#cerrar{margin-right:auto}
+#vcuerpo,#vtitulo{max-width:720px;margin-left:auto;margin-right:auto}
+#vcuerpo{padding-bottom:20px}
+.panel{bottom:58px;max-height:45vh}
 </style>
 </head>
 <body>
 <h1>Corario</h1>
-<input id="buscar" type="search" placeholder="Buscar canción...">
+<input id="buscar" type="search" placeholder="Buscar por título o frase...">
 <div class="barra">
   <button id="ver" title="Mostrar u ocultar acordes">♫ Ocultar</button>
+  <button id="compartir">🔗 Compartir lista</button>
   <button id="exportar" title="Descargar canciones.js">⤓ Guardar archivo</button>
 </div>
-<div id="secciones"></div>
-<details class="sec" open><summary>Lista</summary><div id="lista"></div></details>
-<p id="nada" hidden>No se encontró. Pruebe con otra palabra.</p>
+<p id="aviso" hidden>Se cargó la lista compartida.</p>
+<div class="barra"><button id="tabCulto">Culto</button><button id="tabLista">Canciones</button></div>
+<div id="culto"><p id="vacio">Aún no hay canciones. Márquelas en la pestaña Canciones y asígneles una sección.</p><div id="secciones"></div></div>
+<div id="todas"><div class="sec" id="lista"></div>
+<p id="nada" hidden>No se encontró. Pruebe con otra palabra.</p></div>
+<div id="visor" hidden>
+  <div class="top"><button id="cerrar">✕ Cerrar</button><button id="menos">A−</button><button id="mas">A+</button></div>
+  <h2 id="vtitulo"></h2>
+  <div id="vcuerpo"></div>
+  <div class="pie"><button id="ant">‹ Anterior</button><button id="sig">Siguiente ›</button></div>
+</div>
 <script src="canciones.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -173,9 +193,8 @@ function editar(caja,s){
   caja.append(nodo('p','','Toque la letra donde va el acorde.'),acciones,vista,area,panel);
 }
 function cancion(s,conSeleccion){
-  const d=nodo('div','song'+(sel[s.id]!=null?' marcada':'')), h=nodo('div','head'), cuerpo=nodo('div');
-  cuerpo.hidden=true;
-  const titulo=boton(s.titulo,()=>{cuerpo.hidden=!cuerpo.hidden;if(!cuerpo.hidden)pintar(cuerpo,s)});
+  const d=nodo('div','song'+(sel[s.id]!=null?' marcada':'')), h=nodo('div','head');
+  const titulo=boton(s.titulo,()=>abrir(s));
   titulo.className='titulo';
   if(conSeleccion){
     const c=nodo('input');c.type='checkbox';c.checked=sel[s.id]!=null;c.setAttribute('aria-label','Seleccionar '+s.titulo);
@@ -187,8 +206,35 @@ function cancion(s,conSeleccion){
     c.onchange=m.onchange=cambio;
     h.append(c,titulo,m);
   } else h.append(titulo);
-  d.append(h,cuerpo);return d;
+  d.append(h);return d;
 }
+let orden=[], pos=0, tam=18;
+try{tam=+localStorage.getItem('corario-tam')||18}catch(e){}
+function mostrar(){
+  const s=orden[pos];
+  $('vtitulo').textContent=s.titulo;$('vcuerpo').style.fontSize=tam+'px';
+  pintar($('vcuerpo'),s);
+  $('ant').disabled=pos===0;$('sig').disabled=pos===orden.length-1;$('visor').scrollTop=0;
+}
+function abrir(s){
+  // En el culto se recorre el culto; en la lista, los resultados visibles
+  const enCulto=!$('culto').hidden;
+  orden=enCulto?[1,2,3,4,5].flatMap(i=>CANCIONES.filter(c=>sel[c.id]===i)):filas.filter(f=>!f.el.hidden).map(f=>f.s);
+  pos=orden.indexOf(s);$('visor').hidden=false;document.body.style.overflow='hidden';
+  history.pushState({visor:true},'');mostrar();
+}
+const sinGuardar=()=>$('vcuerpo').querySelector('.editor')&&!confirm('¿Salir sin guardar los cambios?');
+const mover=d=>{if(sinGuardar())return;pos+=d;mostrar()};
+const letraTam=d=>{tam=Math.min(36,Math.max(14,tam+d));$('vcuerpo').style.fontSize=tam+'px';try{localStorage.setItem('corario-tam',tam)}catch(e){}};
+$('ant').onclick=()=>mover(-1);$('sig').onclick=()=>mover(1);
+$('menos').onclick=()=>letraTam(-2);$('mas').onclick=()=>letraTam(2);
+$('cerrar').onclick=()=>{if(!sinGuardar()){$('vcuerpo').textContent='';history.back()}};
+addEventListener('popstate',()=>{$('visor').hidden=true;document.body.style.overflow=''});
+function pestana(culto){
+  $('culto').hidden=!culto;$('todas').hidden=culto;$('buscar').hidden=culto;
+  $('tabCulto').classList.toggle('on',culto);$('tabLista').classList.toggle('on',!culto);
+}
+$('tabCulto').onclick=()=>pestana(true);$('tabLista').onclick=()=>pestana(false);
 function secciones(){
   $('secciones').textContent='';
   for(let i=1;i<=5;i++){
@@ -196,13 +242,41 @@ function secciones(){
     const d=nodo('details','sec');d.open=true;d.append(nodo('summary','','Sección '+i),...cs.map(s=>cancion(s,false)));
     $('secciones').append(d);
   }
+  $('vacio').hidden=$('secciones').children.length>0;
 }
-const filas=CANCIONES.map(s=>({s,el:cancion(s,true),t:limpio(s.titulo)}));
+const plano=t=>limpio(t).replace(/[^a-z0-9]+/g,' ').trim();
+const soloLetra=t=>t.split('\n').filter(l=>!lineaDeAcordes(l)).join(' ').replace(/\[[^\]\s]+\]/g,'');
+// Lista recibida por enlace: seccion~cancion~tono
+function recibir(){
+  const m=location.hash.match(/^#lista=(.+)$/);if(!m)return;
+  for(const k in sel)delete sel[k];
+  for(const parte of m[1].split(',')){
+    const [sec,id,t]=parte.split('~');
+    if(!(+sec>=1&&+sec<=5)||!CANCIONES.some(s=>s.id===id))continue;
+    sel[id]=+sec;if(+t)tono[id]=+t%12;else delete tono[id];
+  }
+  guardar('corario-sel',sel);guardar('corario-tono',tono);
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  $('aviso').hidden=false;
+}
+recibir();
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#lista='))location.reload()});
+const filas=CANCIONES.map(s=>({s,el:cancion(s,true),t:plano(s.titulo)+' | '+plano(soloLetra(letra(s)))}));
 $('lista').append(...filas.map(f=>f.el));
 secciones();
-$('buscar').oninput=e=>{const q=limpio(e.target.value.trim());let hay=false;
+pestana($('secciones').children.length>0);
+$('buscar').oninput=e=>{const q=plano(e.target.value);let hay=false;
   for(const f of filas){f.el.hidden=!f.t.includes(q);hay=hay||!f.el.hidden}$('nada').hidden=hay};
 $('ver').onclick=()=>{const sin=document.body.classList.toggle('sin');$('ver').textContent=sin?'♫ Mostrar':'♫ Ocultar'};
+$('compartir').onclick=async()=>{
+  const partes=CANCIONES.filter(s=>sel[s.id]>0).map(s=>sel[s.id]+'~'+s.id+'~'+(tono[s.id]||0));
+  if(!partes.length){alert('Primero marque canciones y asígneles una sección.');return}
+  const url=location.href.split('#')[0]+'#lista='+partes.join(',');
+  try{
+    if(navigator.share)await navigator.share({title:'Lista del culto',url});
+    else{await navigator.clipboard.writeText(url);alert('Enlace copiado. Péguelo en WhatsApp.')}
+  }catch(e){if(e.name!=='AbortError')prompt('Copie este enlace:',url)}
+};
 $('exportar').onclick=()=>{
   const datos=CANCIONES.map(s=>({...s,letra:letra(s)}));
   const a=nodo('a');a.href=URL.createObjectURL(new Blob(['const CANCIONES = '+JSON.stringify(datos,null,1)+';\n'],{type:'text/javascript'}));
